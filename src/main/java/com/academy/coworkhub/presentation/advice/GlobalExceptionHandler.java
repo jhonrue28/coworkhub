@@ -47,10 +47,13 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.CONFLICT, e.getMessage(), e.getCode());
     }
 
-    /** Respaldo de RN-11 / RN-12 si dos solicitudes pasan la validación a la vez y choca la restricción de la base. */
+    /** Respaldo de RN-11 / RN-12 / EX-02 si dos solicitudes pasan la validación a la vez y choca la restricción de la base. */
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ErrorResponse> dataIntegrity(DataIntegrityViolationException e) {
         String detail = String.valueOf(e.getMostSpecificCause().getMessage());
+        if (detail.contains("uk_reviews_booking")) {
+            return build(HttpStatus.CONFLICT, "La reserva ya fue calificada", "EX-02");
+        }
         boolean duplicate = detail.contains("Duplicate");
         return build(HttpStatus.CONFLICT,
                 duplicate ? "Ya existe un registro con esos datos" : "El registro está en uso y no se puede modificar ni eliminar",
