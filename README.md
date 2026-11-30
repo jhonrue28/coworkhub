@@ -12,6 +12,88 @@ El proyecto tiene dos partes que se ejecutan juntas:
 - **Frontend:** panel web en HTML, CSS y JavaScript, servido por el mismo Spring Boot en
   `http://localhost:8084/`.
 
+## Módulo de calificaciones (Review)
+
+Los miembros pueden calificar una reserva terminada y cualquier usuario autenticado puede
+consultar las calificaciones y el promedio de cada sala.
+
+### Modelo
+
+| Entidad · tabla | Atributos | Relación |
+|---|---|---|
+| `Review` · `reviews` | `score`, `comment` (hasta 500), `createdAt` | 1 → 1 `Booking` (`booking_id` único) |
+
+La sala y el miembro de una calificación se leen de su reserva: no se repiten en `Review`.
+
+### Reglas
+
+| Código | Regla | Dónde se valida |
+|---|---|---|
+| `EX-01` | Solo se califica una reserva en estado `COMPLETED`. | `ReviewServiceImpl` |
+| `EX-02` | Cada reserva se califica una sola vez. | `ReviewServiceImpl` y la restricción única `uk_reviews_booking` en la base de datos |
+
+Además, `puntaje` es obligatorio y va de 1 a 5, `comentario` es obligatorio, no puede estar
+en blanco y admite hasta 500 caracteres, y la fecha la asigna el sistema con el `Clock`.
+Si dos solicitudes califican la misma reserva a la vez, la base de datos rechaza la segunda
+y la API responde `409` `EX-02`.
+
+### Endpoints
+
+| Método | Ruta | Acceso | Respuesta |
+|---|---|---|---|
+| `POST` | `/api/reservas/{id}/calificacion` | `MEMBER`, solo si la reserva es suya | `201` con la calificación |
+| `GET` | `/api/salas/{id}/calificaciones` | Autenticado | `200` con la lista, la más reciente primero |
+| `GET` | `/api/salas/{id}/calificaciones/resumen` | Autenticado | `200` con el total y el promedio |
+
+Cuerpo del `POST`:
+
+```json
+{"puntaje": 4, "comentario": "Buena sala, el proyector tarda en encender"}
+```
+
+Respuesta del `POST` y de cada elemento de la lista (sin datos del miembro):
+
+```json
+{"id": 1, "reservaId": 7, "puntaje": 4, "comentario": "Buena sala, el proyector tarda en encender", "fecha": "2030-06-03T13:00:00"}
+```
+
+Respuesta del resumen (el promedio va con un decimal; sin calificaciones, total y promedio
+son 0):
+
+```json
+{"salaId": 2, "total": 3, "promedio": 4.3}
+```
+
+### Clases
+
+| Capa | Clases |
+|---|---|
+| Presentación | `ReviewController`, `ReviewRequest`, `ReviewResponse`, `ReviewSummaryResponse` |
+| Negocio | `ReviewService`, `ReviewServiceImpl` |
+| Persistencia | `Review`, `ReviewRepository` |
+
+El listado trae cada calificación con su reserva en una sola consulta (`@EntityGraph`), y el
+resumen calcula el total y el promedio en otra (`count` y `avg`), así que no hay N+1.
+
+### Datos y pruebas
+
+- `import.sql` trae 3 calificaciones: la sala 4 tiene total 2 y promedio 4.5, y la sala 1
+  tiene una. Las reservas 1 (`ana`) y 2 (`carlos`) están `COMPLETED` y sin calificar, para
+  probar el `POST`.
+- `ReviewTest` (12 pruebas) y la carpeta *Calificaciones (examen)* de la colección de
+  Postman cubren los 8 escenarios de aceptación:
+
+| # | Escenario | Resultado esperado |
+|---|---|---|
+| 1 | Un miembro califica una reserva suya `COMPLETED` | `201` |
+| 2 | Califica otra vez la misma reserva | `409` `EX-02` |
+| 3 | Califica una reserva suya `CONFIRMED` | `409` `EX-01` |
+| 4 | Envía puntaje 6 o comentario en blanco | `400` |
+| 5 | Un miembro califica la reserva de otro | `403` |
+| 6 | Llama al `POST` sin token | `401` |
+| 7 | Consulta el resumen de una sala con calificaciones | `200` con total y promedio correctos |
+| 8 | Consulta las calificaciones de una sala que no existe | `404` |
+
 ## Contenido
 
 1. [Integrantes](#1-integrantes)
@@ -267,6 +349,7 @@ en cada arranque, justo después de crear las tablas. El archivo carga:
 | Miembros | 5 (uno suspendido) |
 | Usuarios | 4 |
 | Reservas | 15 en todos los estados, algunas con servicios |
+| Calificaciones | 3, sobre reservas completadas |
 
 Las fechas de las reservas se calculan desde el día actual, así que siempre hay reservas
 pasadas y futuras. Las contraseñas están guardadas con BCrypt.
@@ -293,7 +376,9 @@ Con MySQL corriendo:
 ### Colección de Postman
 
 [`docs/coworkhub.postman_collection.json`](docs/coworkhub.postman_collection.json) contiene
-los 14 escenarios de aceptación, cada uno con sus verificaciones.
+los 14 escenarios de aceptación, cada uno con sus verificaciones, y al final la carpeta
+*Calificaciones (examen)* con los 8 escenarios del
+[módulo de calificaciones](#módulo-de-calificaciones-review).
 
 1. Arranque la aplicación (así los datos quedan como al inicio).
 2. En Postman: **Import** → el archivo → **Run collection**.
@@ -330,7 +415,7 @@ npx newman run docs/coworkhub.postman_collection.json
 
 ### Pruebas automáticas (`mvnw test`)
 
-Resultado de la última ejecución: **38 pruebas, 0 fallos, 0 errores**.
+Resultado de la última ejecución: **50 pruebas, 0 fallos, 0 errores**.
 
 | Clase de prueba | Pruebas | Qué cubre |
 |---|---|---|
@@ -340,12 +425,15 @@ Resultado de la última ejecución: **38 pruebas, 0 fallos, 0 errores**.
 | `ImportDataTest` | 2 | Que `import.sql` carga los datos y las contraseñas en BCrypt |
 | `ErrorResponseTest` | 8 | Códigos `400`, `404`, `405` y `409` con el cuerpo de error único |
 | `SecurityTest` | 9 | Login, perfil, `401` (sin token, alterado, vencido), `403` y permisos por rol |
+| `ReviewTest` | 12 | Calificaciones: los 8 escenarios, sala sin calificaciones, `EX-02` en la base de datos, datos de `import.sql` y Swagger |
 | `OpenApiDocsTest` | 1 | Que Swagger documenta los códigos de respuesta que cada endpoint puede devolver, y solo esos |
 | `CoworkhubApplicationTests` | 1 | Que la aplicación arranca |
 
 ### Colección de Postman (`npx newman run`)
 
 Resultado de la última ejecución: **los 14 escenarios pasaron, 46 verificaciones y 0 fallos**.
+Los 9 requests de *Calificaciones (examen)* se verificaron aparte contra la aplicación en
+ejecución: todos dieron el resultado esperado.
 
 ### Panel web
 
