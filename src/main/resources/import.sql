@@ -86,3 +86,8 @@ INSERT INTO booking_items (id, booking_id, service_id, quantity, applied_unit_pr
 INSERT INTO booking_items (id, booking_id, service_id, quantity, applied_unit_price) VALUES (6, 11, 1, 3, 25000.00);
 INSERT INTO booking_items (id, booking_id, service_id, quantity, applied_unit_price) VALUES (7, 11, 3, 1, 30000.00);
 INSERT INTO booking_items (id, booking_id, service_id, quantity, applied_unit_price) VALUES (8, 15, 3, 1, 30000.00);
+
+-- Calificaciones de reservas COMPLETED (EX-01). Las reservas 1 (ana) y 2 (carlos) quedan sin calificar para probar el POST
+INSERT INTO reviews (id, booking_id, score, comment, created_at) VALUES (1, 3, 5, 'Sala amplia y el proyector funcionó perfecto', TIMESTAMP(@hoy - INTERVAL 8 DAY, '18:00:00'));
+INSERT INTO reviews (id, booking_id, score, comment, created_at) VALUES (2, 7, 4, 'Buena sala, el aire acondicionado hace ruido', TIMESTAMP(@hoy - INTERVAL 20 DAY, '13:00:00'));
+INSERT INTO reviews (id, booking_id, score, comment, created_at) VALUES (3, 6, 3, 'Cumple, pero la pizarra estaba manchada', TIMESTAMP(@hoy - INTERVAL 3 DAY, '17:00:00'));
