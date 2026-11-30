@@ -19,6 +19,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 @Service
@@ -55,7 +56,8 @@ public class ReviewServiceImpl implements ReviewService {
         review.setBooking(booking);
         review.setScore(request.puntaje());
         review.setComment(request.comentario().strip());
-        review.setCreatedAt(LocalDateTime.now(clock));
+        // Sin fracciones de segundo: el enunciado muestra la fecha como 2030-06-03T13:00:00
+        review.setCreatedAt(LocalDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS));
         return ReviewResponse.from(reviewRepository.save(review));
     }
 
